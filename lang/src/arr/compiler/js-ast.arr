@@ -43,12 +43,12 @@ fun sourcemap-printer(uri, line, col, name):
   the-map = SM.new-map(line, col, uri, name)
   {
     append: lam(s):
-      if is-node-start(s) block:
+      if is-string(s) block:
+        the-map.string(s)
+      else if is-node-start(s):
         the-map.start-node(s.line, s.col, s.uri, s.name)
       else if is-node-end(s):
         the-map.end-node()
-      else if is-string(s):
-        the-map.string(s)
       end
     end,
     get: lam():
