@@ -833,21 +833,17 @@ end
 letrec-visitor = A.default-map-visitor.{
   env: SD.make-string-dict(),
   method s-letrec(self, l, binds, body, blocky):
-    bind-envs = for map2(b1 from binds, i from range(0, binds.length())) block:
-      rhs-is-delayed = value-delays-exec-of(b1.b.id, b1.value)
-      acc = self.env.unfreeze()
-      for each2(b2 from binds, j from range(0, binds.length())):
-        key = b2.b.id.key()
-        if i < j:
-          acc.set-now(key, false)
-        else if i == j:
-          acc.set-now(key, rhs-is-delayed)
-        else:
-          acc.set-now(key, true)
-        end
+    fun envs-from(env, bs):
+      cases(List) bs:
+        | empty => empty
+        | link(b, rest) =>
+          key = b.b.id.key()
+          link(env.set(key, value-delays-exec-of(b.b.id, b.value)),
+            envs-from(env.set(key, true), rest))
       end
-      acc.freeze()
     end
+    all-false = for fold(env from self.env, b from binds): env.set(b.b.id.key(), false) end
+    bind-envs = envs-from(all-false, binds)
     new-binds = for map2(b from binds, bind-env from bind-envs):
       b.visit(self.{ env: bind-env })
     end
