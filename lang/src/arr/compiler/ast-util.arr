@@ -528,7 +528,7 @@ inline-lams = A.default-map-visitor.{
         if (args.length() == exps.length()):
           a = A.global-names.make-atom("inline_body")
           let-binds = for lists.map2(arg from args, exp from exps):
-            A.s-let-bind(arg.l, arg, exp.visit(self))
+            A.s-let-bind(arg.l, arg.visit(self), exp.visit(self))
           end
           cases(A.Ann) ann:
             | a-blank => A.s-let-expr(l, let-binds, body.visit(self), false)
@@ -536,7 +536,7 @@ inline-lams = A.default-map-visitor.{
             | else =>
               A.s-let-expr(l,
                 let-binds
-                  + [list: A.s-let-bind(body.l, A.s-bind(l, false, a, ann), body.visit(self))],
+                  + [list: A.s-let-bind(body.l, A.s-bind(l, false, a, ann.visit(self)), body.visit(self))],
                 A.s-id(l, a),
                 false)
           end
@@ -829,7 +829,7 @@ fun value-delays-exec-of(name, expr):
   A.is-s-lam(expr) or A.is-s-method(expr)
 end
 
-letrec-visitor = A.default-map-visitor.{
+letrec-visitor = inline-lams.{
   env: SD.make-string-dict(),
   method s-letrec(self, l, binds, body, blocky):
     fun envs-from(env, bs):

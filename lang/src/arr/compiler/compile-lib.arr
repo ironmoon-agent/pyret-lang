@@ -454,7 +454,6 @@ fun compile-module(locator :: Locator, provide-map :: SD.StringDict<URI>, module
                 var cleaned = dp-ast
                 dp-ast := nothing
                 cleaned := cleaned.visit(AU.letrec-visitor)
-                            .visit(AU.inline-lams)
                             .visit(AU.set-recursive-visitor)
                             .visit(AU.set-tail-visitor)
                 when not(options.user-annotations):
