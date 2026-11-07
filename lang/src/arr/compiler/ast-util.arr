@@ -690,18 +690,17 @@ end
 
 # set-tail-visitor is to correct is-tail in s-app-enriched
 # precondition: no s-app
-set-tail-visitor = A.default-map-visitor.{
+rec set-tail-visitor = A.default-map-visitor.{
   is-tail: false,
 
   method s-module(self, l, answer, dm, dv, dt, checks):
-    no-tail = self.{is-tail: false}
     A.s-module(
       l,
-      answer.visit(no-tail),
-      dm.map(_.visit(no-tail)),
-      dv.map(_.visit(no-tail)),
-      dt.map(_.visit(no-tail)),
-      checks.visit(no-tail))
+      answer.visit(set-tail-visitor),
+      dm.map(_.visit(set-tail-visitor)),
+      dv.map(_.visit(set-tail-visitor)),
+      dt.map(_.visit(set-tail-visitor)),
+      checks.visit(set-tail-visitor))
   end,
 
   # skip s-num, s-frac, s-str, s-undefined, s-bool, s-id, s-id-var, s-id-letrec, s-srcloc
@@ -712,7 +711,7 @@ set-tail-visitor = A.default-map-visitor.{
   method s-let-expr(self, l, binds, body, blocky):
     A.s-let-expr(
       l,
-      binds.map(_.visit(self.{is-tail: false})),
+      binds.map(_.visit(set-tail-visitor)),
       body.visit(self),
       blocky)
   end,
@@ -720,7 +719,7 @@ set-tail-visitor = A.default-map-visitor.{
   method s-letrec(self, l, binds, body, blocky):
     A.s-letrec(
       l,
-      binds.map(_.visit(self.{is-tail: false})),
+      binds.map(_.visit(set-tail-visitor)),
       body.visit(self),
       blocky)
   end,
@@ -730,11 +729,11 @@ set-tail-visitor = A.default-map-visitor.{
   # skip s-if-else because all positions which could have s-app-enriched could be in the tail position
 
   method s-if-branch(self, l, test, body):
-    A.s-if-branch(l, test.visit(self.{is-tail: false}), body.visit(self))
+    A.s-if-branch(l, test.visit(set-tail-visitor), body.visit(self))
   end,
 
   method s-cases-else(self, l, typ, val, branches, _else, blocky):
-    A.s-cases-else(l, typ.visit(self), val.visit(self.{is-tail: false}), branches.map(_.visit(self)), _else.visit(self), false)
+    A.s-cases-else(l, typ.visit(self), val.visit(set-tail-visitor), branches.map(_.visit(self)), _else.visit(self), false)
   end,
 
   method s-block(self, l, stmts):
@@ -742,28 +741,28 @@ set-tail-visitor = A.default-map-visitor.{
     splitted = stmts.split-at(len - 1)
     A.s-block(
       l,
-      splitted.prefix.map(_.visit(self.{is-tail: false})) +
+      splitted.prefix.map(_.visit(set-tail-visitor)) +
       splitted.suffix.map(_.visit(self)))
   end,
 
   method s-check-expr(self, l, expr, ann):
     A.s-check-expr(
       l,
-      expr.visit(self.{is-tail: false}),
-      ann.visit(self.{is-tail: false}))
+      expr.visit(set-tail-visitor),
+      ann.visit(set-tail-visitor))
   end,
 
   method s-lam(self, l, name, params, args, ann, doc, body, _check-loc, _check, blocky):
     A.s-lam(
       l,
       name,
-      params.map(_.visit(self.{is-tail: false})),
-      args.map(_.visit(self.{is-tail: false})),
-      ann.visit(self.{is-tail: false}),
+      params.map(_.visit(set-tail-visitor)),
+      args.map(_.visit(set-tail-visitor)),
+      ann.visit(set-tail-visitor),
       doc,
-      body.visit(self.{is-tail: not(is-stateful-ann(ann))}),
+      body.visit(set-tail-visitor.{is-tail: not(is-stateful-ann(ann))}),
       _check-loc,
-      self.{is-tail: false}.option(_check),
+      set-tail-visitor.option(_check),
       blocky)
   end,
 
@@ -771,58 +770,58 @@ set-tail-visitor = A.default-map-visitor.{
     A.s-method(
       l,
       name,
-      params.map(_.visit(self.{is-tail: false})),
-      args.map(_.visit(self.{is-tail: false})),
-      ann.visit(self.{is-tail: false}),
+      params.map(_.visit(set-tail-visitor)),
+      args.map(_.visit(set-tail-visitor)),
+      ann.visit(set-tail-visitor),
       doc,
-      body.visit(self.{is-tail: not(is-stateful-ann(ann))}),
+      body.visit(set-tail-visitor.{is-tail: not(is-stateful-ann(ann))}),
       _check-loc,
-      self.{is-tail: false}.option(_check),
+      set-tail-visitor.option(_check),
       blocky)
   end,
 
   method s-array(self, l, values):
-    A.s-array(l, values.map(_.visit(self.{is-tail: false})))
+    A.s-array(l, values.map(_.visit(set-tail-visitor)))
   end,
 
   method s-app-enriched(self, l, f, exps, app-info):
     A.s-app-enriched(
       l,
-      f.visit(self.{is-tail: false}),
-      exps.map(_.visit(self.{is-tail: false})),
+      f.visit(set-tail-visitor),
+      exps.map(_.visit(set-tail-visitor)),
       A.app-info-c(app-info.is-recursive, self.is-tail))
   end,
 
   method s-prim-app(self, l, _fun, args, app-info):
-    A.s-prim-app(l, _fun, args.map(_.visit(self.{is-tail: false})), app-info)
+    A.s-prim-app(l, _fun, args.map(_.visit(set-tail-visitor)), app-info)
   end,
 
   # skip s-instantiate because all positions which could have s-app-enriched could be in the tail position
 
   method s-dot(self, l, obj, field):
-    A.s-dot(l, obj.visit(self.{is-tail: false}), field)
+    A.s-dot(l, obj.visit(set-tail-visitor), field)
   end,
 
   # skip s-ref because it has no s-app-enriched -- what is s-ref anyway
 
   method s-get-bang(self, l, obj, field):
-    A.s-get-bang(l, obj.visit(self.{is-tail: false}), field)
+    A.s-get-bang(l, obj.visit(set-tail-visitor), field)
   end,
 
   method s-assign(self, l, id, value):
-    A.s-assign(l, id.visit(self.{is-tail: false}), value.visit(self.{is-tail: false}))
+    A.s-assign(l, id.visit(set-tail-visitor), value.visit(set-tail-visitor))
   end,
 
   method s-obj(self, l, fields):
-    A.s-obj(l, fields.map(_.visit(self.{is-tail: false})))
+    A.s-obj(l, fields.map(_.visit(set-tail-visitor)))
   end,
 
   method s-update(self, l, supe, fields):
-    A.s-update(l, supe.visit(self.{is-tail: false}), fields.map(_.visit(self.{is-tail: false})))
+    A.s-update(l, supe.visit(set-tail-visitor), fields.map(_.visit(set-tail-visitor)))
   end,
 
   method s-extend(self, l, supe, fields):
-    A.s-extend(l, supe.visit(self.{is-tail: false}), fields.map(_.visit(self.{is-tail: false})))
+    A.s-extend(l, supe.visit(set-tail-visitor), fields.map(_.visit(set-tail-visitor)))
   end
 }
 
