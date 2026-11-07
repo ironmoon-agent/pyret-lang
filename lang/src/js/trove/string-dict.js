@@ -124,6 +124,9 @@
     function hasBrand(brand, val) {
       return get(brand, "test").app(val);
     }
+    function fromTemplate(template) {
+      return template.updateDict(template.dict, true);
+    }
 
     // used for removing values
     var NOT_SET = {}
@@ -918,25 +921,25 @@
       return makeMutableStringDict(dict);
     });
 
+    var isdTemplate = applyBrand(brandImmutable, O({
+      get: getISD,
+      'get-value': getValueISD,
+      set: setISD,
+      merge: mergeISD,
+      remove: removeISD,
+      keys: keysISD,
+      "keys-list": keysListISD,
+      'map-keys': mapKeysISD,
+      'fold-keys': foldKeysISD,
+      'each-key': eachKeyISD,
+      count: countISD,
+      'has-key': hasKeyISD,
+      _equals: equalsISD,
+      _output: outputISD,
+      unfreeze: unfreezeISD
+    }));
     function makeImmutableStringDict(underlyingMap) {
-      var obj = O({
-        get: getISD,
-        'get-value': getValueISD,
-        set: setISD,
-        merge: mergeISD,
-        remove: removeISD,
-        keys: keysISD,
-        "keys-list": keysListISD,
-        'map-keys': mapKeysISD,
-        'fold-keys': foldKeysISD,
-        'each-key': eachKeyISD,
-        count: countISD,
-        'has-key': hasKeyISD,
-        _equals: equalsISD,
-        _output: outputISD,
-        unfreeze: unfreezeISD
-      });
-      obj = applyBrand(brandImmutable, obj);
+      var obj = fromTemplate(isdTemplate);
       obj.$underlyingMap = underlyingMap;
       return obj;
     }
@@ -1137,32 +1140,29 @@
 
 
     
+    var msdTemplate = applyBrand(brandMutable, O({
+      'get-now': getMSD,
+      'get-value-now': getValueMSD,
+      'set-now': setMSD,
+      'merge-now': mergeMSD,
+      'remove-now': removeMSD,
+      'keys-now': keysMSD,
+      'keys-list-now': keysListMSD,
+      'map-keys-now': mapKeysMSD,
+      'fold-keys-now': foldKeysMSD,
+      'each-key-now': eachKeyMSD,
+      'count-now': countMSD,
+      'has-key-now': hasKeyMSD,
+      'clone-now': cloneMSD,
+      _equals: equalsMSD,
+      _output: outputMSD,
+      freeze: freezeMSD,
+      seal: sealMSD
+    }));
     function makeMutableStringDict(underlyingDict, sealed) {
-
-      var obj = O({
-        'get-now': getMSD,
-        'get-value-now': getValueMSD,
-        'set-now': setMSD,
-        'merge-now': mergeMSD,
-        'remove-now': removeMSD,
-        'keys-now': keysMSD,
-        'keys-list-now': keysListMSD,
-        'map-keys-now': mapKeysMSD,
-        'fold-keys-now': foldKeysMSD,
-        'each-key-now': eachKeyMSD,
-        'count-now': countMSD,
-        'has-key-now': hasKeyMSD,
-        'clone-now': cloneMSD,
-        _equals: equalsMSD,
-        _output: outputMSD,
-        freeze: freezeMSD,
-        seal: sealMSD
-      });
-      // Applying a brand creates a new object, so we need to add the reflective field afterward
-      obj = applyBrand(brandMutable, obj);
+      var obj = fromTemplate(msdTemplate);
       obj.$underlyingDict = underlyingDict;
-      obj.$sealed = sealed
-
+      obj.$sealed = sealed;
       return obj;
     }
 
