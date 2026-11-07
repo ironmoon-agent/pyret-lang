@@ -135,13 +135,17 @@ effective-ids = D.make-mutable-string-dict()
 fun fresh-id(id :: A.Name) -> A.Name:
   base-name = if A.is-s-type-global(id): id.tosourcestring() else: id.toname() end
   no-hyphens = string-replace(base-name, "-", "$")
-  n = js-names.make-atom(no-hyphens)
-  if effective-ids.has-key-now(n.tosourcestring()) block: #awkward name collision!
-    fresh-id(id)
-  else:
-    effective-ids.set-now(n.tosourcestring(), true)
-    n
+  fun unused-atom():
+    n = js-names.make-atom(no-hyphens)
+    s = n.tosourcestring()
+    if effective-ids.has-key-now(s) block:
+      unused-atom()
+    else:
+      effective-ids.set-now(s, true)
+      n
+    end
   end
+  unused-atom()
 end
 fun js-id-of(id :: A.Name) -> A.Name:
   s = id.key()
