@@ -562,10 +562,6 @@ fun local-bound-vars(kase :: J.JCase, vars) block:
   vars
 end
 
-fun copy-mutable-dict<E>(s :: D.MutableStringDict<E>) -> D.MutableStringDict<E>:
-  s.freeze().unfreeze()
-end
-
 var total-time = 0
 
 
@@ -644,11 +640,10 @@ fun compile-fun-body(l :: Loc, step :: A.Name, fun-name :: A.Name, compiler, arg
   total-time := total-time + finish
   #print("Simplify time for " + torepr(l) + ": " + num-to-string(finish) + ", so far cumulative: " + to-repr(total-time) + "\n")
   shadow main-body-cases = main-body-cases-and-dead-vars.body
-  all-vars = D.make-mutable-string-dict()
+  all-needed-vars = D.make-mutable-string-dict()
   for CL.each(case-expr from main-body-cases):
-    local-bound-vars(case-expr, all-vars)
+    local-bound-vars(case-expr, all-needed-vars)
   end
-  all-needed-vars = copy-mutable-dict(all-vars)
   for D.each-key(d from main-body-cases-and-dead-vars.discardable-vars):
     all-needed-vars.remove-now(d)
   end
