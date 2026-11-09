@@ -36,45 +36,37 @@ default-options = {
   orig-headers: O.none
 }
 
-fun to-str-content(csv :: RawArray<RawArray<String>>):
-  for raw-array-map(row from csv):
-    for raw-array-map(val from row):
-      DS.c-str(val)
-    end
+fun inferred-cell(val :: String) -> DS.CellContent:
+  ask:
+    | string-to-upper(val) == "TRUE" then: DS.c-bool(true)
+    | string-to-upper(val) == "FALSE" then: DS.c-bool(false)
+    | is-some(string-to-number(val)) then: DS.c-num(string-to-number(val).value)
+    | otherwise: DS.c-str(val)
   end
 end
 
-fun to-content<A>(csv :: RawArray<RawArray<String>>)
-  -> RawArray<RawArray<DS.CellContent<A>>>:
-  doc: ```
-       Assume this is the actual data of a table.
-       This generates the content from the values in the cell.
-       ```
+fun to-content(csv :: RawArray<RawArray<String>>, content :: (String -> DS.CellContent))
+  -> RawArray<RawArray<DS.CellContent>>:
   for raw-array-map(row from csv):
     for raw-array-map(val from row):
-      ask:
-        | string-to-upper(val) == "TRUE" then: DS.c-bool(true)
-        | string-to-upper(val) == "FALSE" then: DS.c-bool(false)
-        | is-some(string-to-number(val)) then: DS.c-num(string-to-number(val).value)
-        | otherwise: DS.c-str(val)
-      end
+      if val == "": DS.c-empty else: content(val) end
     end
   end
 end
-
 
 fun csv-table-opt(csv :: RawArray<RawArray<String>>, opts :: CSVOptions):
   shadow opts = builtins.record-concat(default-options, opts)
   {
     load: lam(headers, sanis) block:
         var i = 0
-        contents = if opts.infer-content: to-content(csv) else: to-str-content(csv) end
+        contents = to-content(csv, if opts.infer-content: inferred-cell else: DS.c-str end)
+        default-sanitizer = if opts.infer-content: DS.id-sanitizer else: DS.string-sanitizer end
         sd = [SD.mutable-string-dict:]
         for raw-array-map(s from sanis):
           sd.set-now(s.col, s.sanitizer)
         end
         shadow headers = for raw-array-map(h from headers) block:
-          result = { h; sd.get-now(h).or-else(DS.id-sanitizer) }
+          result = { h; sd.get-now(h).or-else(default-sanitizer) }
           i := i + 1
           result
         end

@@ -128,6 +128,30 @@ check:
   animals-table is animals-table-check
 end
 
+blank-fields = "n,s\n1,a\n,\n3,c"
+
+check "an empty field is an empty cell":
+  raw = load-table: n, s
+    source: csv.csv-table-str(blank-fields, { infer-content: false })
+    sanitize n using DS.option-sanitizer(DS.num-sanitizer)
+  end
+  raw is table: n, s
+    row: some(1), "a"
+    row: none, ""
+    row: some(3), "c"
+  end
+
+  inferred = load-table: n, s
+    source: csv.csv-table-str(blank-fields, { infer-content: true })
+    sanitize n using DS.option-sanitizer(DS.num-sanitizer)
+  end
+  inferred is table: n, s
+    row: some(1), "a"
+    row: none, nothing
+    row: some(3), "c"
+  end
+end
+
 ## See io-tests (which starts a local web server) for tests of csv-table-url
 
 check:
