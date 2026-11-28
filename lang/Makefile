@@ -13,6 +13,7 @@ PHASEA           = build/phaseA
 PHASEB           = build/phaseB
 PHASEC           = build/phaseC
 BUNDLED_DEPS     = build/bundled-node-deps.js
+COMPILER_BUILD_FLAGS = -no-check-mode -no-user-annotations -no-runtime-annotations
 SHELL := /usr/bin/env bash
 
 # CUSTOMIZE THESE IF NECESSARY
@@ -93,7 +94,7 @@ $(PHASEB)/pyret.jarr: $(PHASEA)/pyret.jarr $(PHASEB_ALL_DEPS) $(patsubst src/%,$
                       --builtin-arr-dir src/arr/trove/ \
                       --compiled-dir build/phaseB/compiled/ \
                       --deps-file build/phaseB/bundled-node-compile-deps.js \
-                      -no-check-mode $(EF) \
+                      $(COMPILER_BUILD_FLAGS) $(EF) \
                       --require-config build/phaseB/config.json
 
 
@@ -107,7 +108,7 @@ $(PHASEC)/pyret.jarr: $(PHASEB)/pyret.jarr $(PHASEC_ALL_DEPS) $(patsubst src/%,$
                       --builtin-arr-dir src/arr/trove/ \
                       --compiled-dir build/phaseC/compiled/ \
                       --deps-file build/phaseB/bundled-node-compile-deps.js \
-                      -no-check-mode $(EF) \
+                      $(COMPILER_BUILD_FLAGS) $(EF) \
                       --require-config build/phaseB/config.json
 
 .PHONY : show-comp
@@ -652,7 +653,7 @@ $(PHASEBTS)/pyret.jarr: $(TS_COMP_OUT)/pyret.js $(TS_COMP_ALL_DEPS) $(PHASEBTS_A
                       --builtin-arr-dir src/arr/trove/ \
                       --compiled-dir $(PHASEBTS)/compiled/ \
                       --deps-file $(PHASEBTS)/bundled-node-compile-deps.js \
-                      -no-check-mode $(EF) \
+                      $(COMPILER_BUILD_FLAGS) $(EF) \
                       --require-config $(PHASEBTS)/config.json
 
 .PHONY : phaseC-ts
@@ -668,7 +669,7 @@ $(PHASECTS)/pyret.jarr: $(PHASEBTS)/pyret.jarr $(PHASECTS_ALL_DEPS) $(patsubst s
                       --builtin-arr-dir src/arr/trove/ \
                       --compiled-dir $(PHASECTS)/compiled/ \
                       --deps-file $(PHASEBTS)/bundled-node-compile-deps.js \
-                      -no-check-mode $(EF) \
+                      $(COMPILER_BUILD_FLAGS) $(EF) \
                       --require-config $(PHASEBTS)/config.json
 
 # --- Support-file plumbing for the two TS-seeded phase dirs (mirrors the
