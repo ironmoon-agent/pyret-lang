@@ -1486,33 +1486,20 @@ function (Namespace, jsnumslib, codePoint, util, exnStackParser, loader, seedran
       "brander"
     );
 
-    // Stolen from https://github.com/dyoo/whalesong/blob/master\
+    // Escapes as whalesong does: https://github.com/dyoo/whalesong/blob/master\
     // /whalesong/js-assembler/runtime-src/baselib-strings.js
-    var replaceUnprintableStringChars = function (s) {
-      var ret = [], i;
-      for (i = 0; i < s.length; i++) {
-        var val = s.charCodeAt(i);
-        switch(val) {
-        case 9: ret.push('\\t'); break;
-        case 10: ret.push('\\n'); break;
-        case 13: ret.push('\\r'); break;
-        case 34: ret.push('\\"'); break;
-        case 92: ret.push('\\\\'); break;
-        default:
-          if (val >= 32 && val <= 126) {
-            ret.push( s.charAt(i) );
-          }
-          else {
-            var numStr = val.toString(16).toUpperCase();
-            while (numStr.length < 4) {
-              numStr = '0' + numStr;
-            }
-            ret.push('\\u' + numStr);
-          }
-          break;
-        }
+    var escapeChar = function (c) {
+      switch (c) {
+      case '\t': return '\\t';
+      case '\n': return '\\n';
+      case '\r': return '\\r';
+      case '"': return '\\"';
+      case '\\': return '\\\\';
+      default: return '\\u' + c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0');
       }
-      return ret.join('');
+    };
+    var replaceUnprintableStringChars = function (s) {
+      return s.replace(/[^\x20\x21\x23-\x5b\x5d-\x7e]/g, escapeChar);
     };
 
     var escapeString = function (s) {
