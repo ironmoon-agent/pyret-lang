@@ -454,118 +454,6 @@ end
 
 no-vars = D.make-mutable-string-dict
 
-fun local-bound-vars(kase :: J.JCase, vars) block:
-  fun e(expr):
-    cases(J.JExpr) expr block:
-      | j-sourcenode(_, _, exp) => e(exp)
-      | j-parens(exp) => e(exp)
-      | j-raw-code(_) => nothing
-      | j-unop(exp, _) => e(exp)
-      | j-binop(left, _, right) =>
-        e(left)
-        e(right)
-      | j-fun(_, _, _, _) =>
-        # the body of a function contributes no *locally* bound vars
-        nothing
-      | j-new(func, args) =>
-        e(func)
-        args.each(e)
-      | j-app(func, args) =>
-        e(func)
-        args.each(e)
-      | j-method(_, _, _) =>
-        # the body of a method contributes no *locally* bound vars
-        nothing
-      | j-ternary(test, consq, alt) =>
-        e(test)
-        e(consq)
-        e(alt)
-      | j-assign(_, rhs) => e(rhs)
-      | j-bracket-assign(obj, field, rhs) =>
-        e(obj)
-        e(field)
-        e(rhs)
-      | j-dot-assign(obj, _, rhs) =>
-        e(obj)
-        e(rhs)
-      | j-dot(obj, _) => e(obj)
-      | j-bracket(obj, field)  =>
-        e(obj)
-        e(field)
-      | j-list(_, elts) =>
-        elts.each(e)
-      | j-obj(fields) =>
-        fields.each(f)
-      | j-id(_) => nothing
-      | j-str(_) => nothing
-      | j-num(_) => nothing
-      | j-true => nothing
-      | j-false => nothing
-      | j-null => nothing
-      | j-undefined => nothing
-      | j-label(_) => nothing
-    end
-  end
-  fun c(shadow kase):
-    cases(J.JCase) kase block:
-      | j-case(exp, body) =>
-        e(exp)
-        b(body)
-      | j-default(body) => b(body)
-    end
-  end
-  fun f(field):
-    e(field.value)
-  end
-  fun s(stmt):
-    cases(J.JStmt) stmt block:
-      | j-var(name, rhs) =>
-        # Ignore all variables named $underscore#####
-        if A.is-s-atom(name) and (name.base == "$underscore") block:
-          e(rhs)
-        else:
-          e(rhs)
-          vars.set-now(name.key(), name)
-        end
-      | j-if1(cond, consq) =>
-        e(cond)
-        b(consq)
-      | j-if(cond, consq, alt) =>
-        e(cond)
-        b(consq)
-        b(alt)
-      | j-return(exp) => e(exp)
-      | j-try-catch(body, exn, catch) =>
-        b(body)
-        # ignoring the exn name, because it's not a Pyret variable
-        b(catch)
-      | j-throw(exp) => e(exp)
-      | j-expr(exp) => e(exp)
-      | j-break => nothing
-      | j-continue => nothing
-      | j-switch(exp, branches) =>
-        e(exp)
-        branches.each(c)
-      | j-while(cond, body) =>
-        e(cond)
-        b(body)
-      | j-for(_, init, cond, update, body) =>
-        e(init)
-        e(cond)
-        e(update)
-        b(body)
-    end
-  end
-  fun b(blk):
-    cases(J.JBlock) blk:
-      | j-block1(stmt) => s(stmt)
-      | j-block(stmts) => stmts.each(s)
-    end
-  end
-  c(kase)
-  vars
-end
-
 var total-time = 0
 
 
@@ -638,21 +526,15 @@ fun compile-fun-body(l :: Loc, step :: A.Name, fun-name :: A.Name, compiler, arg
   main-body-cases.each(lam(c): when J.is-j-case(c): c.exp.label.get() end end)
 #  compiler.add-phase("Compile anns: " + l.format(true), nothing)
   start = time-now()
-  main-body-cases-and-dead-vars = DAG.simplify(compiler.add-phase, main-body-cases, step, compiler.dispatches!dispatches)
+  main-body-cases-and-dead-vars = DAG.simplify(main-body-cases, step, compiler.dispatches!dispatches)
   finish = time-now() - start
 #  compiler.add-phase("Simplify body: " + l.format(true), nothing)
   total-time := total-time + finish
   #print("Simplify time for " + torepr(l) + ": " + num-to-string(finish) + ", so far cumulative: " + to-repr(total-time) + "\n")
   shadow main-body-cases = main-body-cases-and-dead-vars.body
-  all-needed-vars = D.make-mutable-string-dict()
-  for CL.each(case-expr from main-body-cases):
-    local-bound-vars(case-expr, all-needed-vars)
-  end
-  for D.each-key(d from main-body-cases-and-dead-vars.discardable-vars):
-    all-needed-vars.remove-now(d)
-  end
-  vars = for map(k from all-needed-vars.keys-list-now().sort()):
-    all-needed-vars.get-value-now(k)
+  kept-vars = main-body-cases-and-dead-vars.kept-vars
+  vars = for filter(v from map(kept-vars.get-value-now, kept-vars.keys-list-now().sort())):
+    not(A.is-s-atom(v) and (v.base == "$underscore"))
   end
 
   num-vars = vars.length()
