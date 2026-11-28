@@ -52,10 +52,13 @@ function (Namespace, jsnumslib, codePoint, util, exnStackParser, loader, seedran
        @return {!PBase} the extended object
     */
     function extendWith(fields) {
-      /**@type {!Object}*/
-      var newDict = Object.create(this.dict);
       /**@type {!boolean}*/
       var allNewFields = true;
+      // The new dict sits on the chain's root with every overlaid field copied, so however often an object is
+      // extended, a lookup reads at most two dicts and earlier extensions can be collected.
+      var root = this.dict, proto;
+      while ((proto = getProto(root)) !== null && proto !== Object.prototype) { root = proto; }
+      var newDict = Object.create(root);
 
       for(var field in fields) {
         if(hasProperty(this.dict, field)) {
@@ -66,6 +69,12 @@ function (Namespace, jsnumslib, codePoint, util, exnStackParser, loader, seedran
         }
 
         newDict[field] = fields[field];
+      }
+      for (var level = this.dict; level !== root; level = getProto(level)) {
+        var names = Object.keys(level);
+        for (var i = 0; i < names.length; i++) {
+          if (!hasOwnProperty(newDict, names[i])) { newDict[names[i]] = level[names[i]]; }
+        }
       }
 
       var newObj = this.updateDict(newDict, allNewFields);
@@ -1215,7 +1224,8 @@ function (Namespace, jsnumslib, codePoint, util, exnStackParser, loader, seedran
     //PObject.prototype = Object.create(PBase.prototype);
 
     PObject.prototype.updateDict = function(dict, keepBrands) {
-      var newObj = new PObject(dict, keepBrands ? this.brands : noBrands);
+      var newObj = new PObject(null, keepBrands ? this.brands : noBrands);
+      newObj.dict = dict;
       return newObj;
     }
 
@@ -2521,34 +2531,14 @@ function (Namespace, jsnumslib, codePoint, util, exnStackParser, loader, seedran
           }
         }
         else if (isObject(left) && isObject(right)) {
-          var dictLeft = left.dict;
-          var dictRight = right.dict;
-          var fieldsLeft;
-          var fieldsRight;
-          // Fast case, for objects that get extended with similar patterns
-          // (e.g. variants of data have same proto), just check own props
-          if(getProto(dictLeft) === getProto(dictRight)) {
-            fieldsLeft = Object.keys(dictLeft);
-            fieldsRight = Object.keys(dictRight);
-            if(fieldsLeft.length !== fieldsRight.length) { return false; }
-            for(var k = 0; k < fieldsLeft.length; k++) {
-              toCompare.push({
-                left: left.dict[fieldsLeft[k]],
-                right: right.dict[fieldsLeft[k]]
-              });
-            }
-          }
-          // Slower case, just iterate all fields, all the way down to the bottom
-          else {
-            fieldsLeft = getFields(left);
-            fieldsRight = getFields(right);
-            if(fieldsLeft.length !== fieldsRight.length) { return false; }
-            for(var k = 0; k < fieldsLeft.length; k++) {
-              toCompare.push({
-                left: left.dict[fieldsLeft[k]],
-                right: right.dict[fieldsLeft[k]]
-              });
-            }
+          var fieldsLeft = getFields(left);
+          var fieldsRight = getFields(right);
+          if(fieldsLeft.length !== fieldsRight.length) { return false; }
+          for(var k = 0; k < fieldsLeft.length; k++) {
+            toCompare.push({
+              left: left.dict[fieldsLeft[k]],
+              right: right.dict[fieldsLeft[k]]
+            });
           }
           if(!sameBrands(getBrands(left), getBrands(right))) {
             return false;

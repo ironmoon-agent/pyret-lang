@@ -1,6 +1,7 @@
 #lang pyret
 
 import equality as E
+import js-file("./test-equality") as EJS
 
 check "numbers":
   TOL = 1e-6
@@ -132,6 +133,27 @@ check "functional extension":
   {x:1, y:2}.{y:3} is-not<=> {x:1, y:3}
   {x:1, y:2}.{y:3} is== {x:1, y:3}
   {x:1, y:2}.{y:3} is=~ {x:1, y:3}
+  base = {x:1, y:1}
+  equal-always(base.{x:1}, base.{y:2}) is false
+  equal-always(base.{x:1, y:1}, base.{x:1}) is true
+  equal-now(base.{x:2}.{y:2}, {x:2, y:2}) is true
+end
+
+check "repeated extension":
+  o = {a: 1, b: 2, c: 3}.{a: 4}.{b: 5}.{a: 6}.{d: 7}
+  o.a is 6
+  o.b is 5
+  o.c is 3
+  o is {a: 6, b: 5, c: 3, d: 7}
+  o.{c: 8}.{b: 9} is {a: 6, b: 9, c: 8, d: 7}
+  torepr(o) is "{d: 7, a: 6, b: 5, c: 3}"
+end
+
+check "runtime equiv on objects extended from one base":
+  base = {x: 1, y: 1}
+  EJS.equiv(base.{x: 1}, base.{y: 2}) is false
+  EJS.equiv(base.{x: 1}, base.{x: 1, y: 1}) is true
+  EJS.equiv(base.{x: 1}, {x: 1, y: 1}) is true
 end
 
 data Box:

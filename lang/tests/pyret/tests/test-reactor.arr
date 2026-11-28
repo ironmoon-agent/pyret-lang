@@ -1,6 +1,7 @@
 import parse-pyret as P
 import pprint as PP
 import reactors as R
+import js-file("./test-reactor") as RJS
 
 
 check "parse and print":
@@ -54,6 +55,13 @@ check "reactor-functions":
   R.get-trace(r3) is [list: 5, 29]
 
   R.interact(r3) raises "No interaction set up"
+end
+
+check "make-reactor reads every field of an extended record":
+  ticks = {on-tick: some(lam(x): x + 1 end)}
+  r = RJS.make-reactor(5, ticks.{on-key: some(lam(x, k): x * 2 end)})
+  r.react(R.time-tick).get-value() is 6
+  r.react(R.keypress("a")).get-value() is 10
 end
 
 

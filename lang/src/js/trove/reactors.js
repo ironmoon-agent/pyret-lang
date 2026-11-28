@@ -120,7 +120,7 @@
       runtime.ffi.checkArity(2, arguments, "reactor", false);
       c1("make-reactor", fields, annObject);
       var handlerDict = {};
-      Object.keys(fields.dict).forEach(function(f) {
+      runtime.getFields(fields).forEach(function(f) {
         if(runtime.ffi.isSome(gf(fields, f))) {
           handlerDict[f] = gf(gf(fields, f), "value");
         }
