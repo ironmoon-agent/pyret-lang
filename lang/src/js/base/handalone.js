@@ -58,7 +58,7 @@ requirejs(["pyret-base/js/runtime", "pyret-base/js/post-load-hooks", "pyret-base
     runtime.checkArgsInternal1 = function() {};
     runtime.checkArgsInternal2 = function() {};
     runtime.checkArgsInternal3 = function() {};
-    runtime._checkAnn = function() {};
+    runtime._checkAnn = runtime._cA = function() {};
   }
 
   var postLoadHooks = loadHooksLib.makeDefaultPostLoadHooks(runtime, {main: main, checks: checkFlag("checks"), checksFormat: checkFlag("checksFormat")});
