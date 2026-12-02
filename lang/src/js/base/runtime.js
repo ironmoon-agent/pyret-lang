@@ -2878,17 +2878,22 @@ function (Namespace, jsnumslib, codePoint, util, exnStackParser, loader, seedran
         if(thisRuntime.ffi.isFail(result)) { raiseJSJS(result); }
         throw "Internal error: got invalid result from annotation check";
       } else {
-        return safeCall(function() {
-          var res = ann.check(compilerLoc, val);
-          //if(thisRuntime.isContinuation(res)) { console.trace(); }
-          return res;
-        }, function(result) {
-          if(thisRuntime.ffi.isOk(result)) { return val; }
-          if(thisRuntime.ffi.isFail(result)) { raiseJSJS(result); }
-          throw "Internal error: got invalid result from annotation check";
-        },
-        "_checkAnn");
+        return _checkAnnSafe(compilerLoc, ann, val);
       }
+    }
+    // The slow path lives in its own function so that its closures' captures don't make every
+    // _checkAnn call allocate a context, cheap annotations included.
+    function _checkAnnSafe(compilerLoc, ann, val) {
+      return safeCall(function() {
+        var res = ann.check(compilerLoc, val);
+        //if(thisRuntime.isContinuation(res)) { console.trace(); }
+        return res;
+      }, function(result) {
+        if(thisRuntime.ffi.isOk(result)) { return val; }
+        if(thisRuntime.ffi.isFail(result)) { raiseJSJS(result); }
+        throw "Internal error: got invalid result from annotation check";
+      },
+      "_checkAnn");
     }
 
     function safeCheckAnnArg(compilerLoc, ann, val, after) {
@@ -3027,18 +3032,21 @@ function (Namespace, jsnumslib, codePoint, util, exnStackParser, loader, seedran
       }
     }
     PPrimAnn.prototype.check = function(compilerLoc, val) {
-      var that = this;
       if(isCheapAnnotation(this)) {
         return this.checkOrFail(this.pred(val), val, compilerLoc);
       }
       else {
-        return safeCall(function() {
-          return that.pred(val);
-        }, function(passed) {
-          return that.checkOrFail(passed, val, compilerLoc);
-        },
-        "PPrimAnn.check");
+        return this.checkSafe(compilerLoc, val);
       }
+    }
+    PPrimAnn.prototype.checkSafe = function(compilerLoc, val) {
+      var that = this;
+      return safeCall(function() {
+        return that.pred(val);
+      }, function(passed) {
+        return that.checkOrFail(passed, val, compilerLoc);
+      },
+      "PPrimAnn.check");
     }
 
     function makePrimitiveAnn(name, jsPred) {
