@@ -17,52 +17,21 @@
 import * as PP from './pprint';
 import { Loc, Builtin, Srcloc, dummyLoc } from './srcloc';
 import { PyretNumber } from './interop/js-numbers';
-import { raise } from './shared';
+import { raise, escapeString } from './shared';
 
 export type { Loc };
 // ast.arr's dummy-loc (= S.builtin("dummy location")); re-exported because
 // ast.arr `provide *`s it.
 export { dummyLoc };
 
-// Pyret torepr of a string (escapeString in src/js/base/runtime.js).
-function replaceUnprintableStringChars(s: string): string {
-  const ret: string[] = [];
-  for (let i = 0; i < s.length; i++) {
-    const val = s.charCodeAt(i);
-    switch (val) {
-      case 9: ret.push('\\t'); break;
-      case 10: ret.push('\\n'); break;
-      case 13: ret.push('\\r'); break;
-      case 34: ret.push('\\"'); break;
-      case 92: ret.push('\\\\'); break;
-      default:
-        if (val >= 32 && val <= 126) {
-          ret.push(s.charAt(i));
-        } else {
-          let numStr = val.toString(16).toUpperCase();
-          while (numStr.length < 4) {
-            numStr = '0' + numStr;
-          }
-          ret.push('\\u' + numStr);
-        }
-        break;
-    }
-  }
-  return ret.join('');
-}
-
-function toreprStr(s: string): string {
-  return '"' + replaceUnprintableStringChars(s) + '"';
-}
-
 // tostring/torepr of a Srcloc value (constructor-style rendering; Srcloc
 // defines no _output, so Pyret renders it structurally).
 function toreprLoc(loc: Loc): string {
   if (loc instanceof Builtin) {
-    return 'builtin(' + toreprStr(loc.moduleName) + ')';
+    return 'builtin(' + escapeString(loc.moduleName) + ')';
   } else {
     const l = loc as Srcloc;
-    return 'srcloc(' + toreprStr(l.source) + ', ' + String(l.startLine) + ', '
+    return 'srcloc(' + escapeString(l.source) + ', ' + String(l.startLine) + ', '
       + String(l.startColumn) + ', ' + String(l.startChar) + ', '
       + String(l.endLine) + ', ' + String(l.endColumn) + ', '
       + String(l.endChar) + ')';
@@ -366,7 +335,7 @@ export function funlamTosource(funtype: any, name: any, params: Name[], args: Bi
     : PP.surround(INDENT, 1, strWhere, checker, strEnd);
   const docstr =
     ((doc as any) == null || doc === '') ? PP.mtDoc
-    : strDoc.append(PP.str(toreprStr(doc))).append(PP.hardline);
+    : strDoc.append(PP.str(escapeString(doc))).append(PP.hardline);
   return PP.surround(INDENT, 1, header, docstr.append(body.tosource()), footer);
 }
 
@@ -906,7 +875,7 @@ export class SSpecialImport extends ImportTypeBase {
   tosource(): any {
     return PP.group(PP.str(this.kind)
       .append(PP.parens(PP.nest(INDENT,
-        PP.separate(PP.commabreak, this.args.map((a) => PP.str(toreprStr(a))))))));
+        PP.separate(PP.commabreak, this.args.map((a) => PP.str(escapeString(a))))))));
   }
 }
 
@@ -1902,7 +1871,7 @@ export class SStr extends ExprBase {
   constructor(public l: Loc, public s: string) { super(); }
   visit(visitor: any): any { return visitor.sStr(this); }
   label(): string { return 's-str'; }
-  tosource(): any { return PP.str(toreprStr(this.s)); }
+  tosource(): any { return PP.str(escapeString(this.s)); }
 }
 
 export class SDot extends ExprBase {
@@ -2035,7 +2004,7 @@ export class SCheck extends ExprBase {
     } else {
       return PP.surround(INDENT, 1,
         (this.keywordCheck ? PP.str('check ') : PP.str('examples '))
-          .append(PP.str(toreprStr(this.name))).append(strColon),
+          .append(PP.str(escapeString(this.name))).append(strColon),
         this.body.tosource(), strEnd);
     }
   }

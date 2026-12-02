@@ -18,7 +18,7 @@ import * as PP from './pprint';
 import * as CL from './concat-lists';
 import * as A from './ast';
 import { PyretNumber } from './interop/js-numbers';
-import { raise } from './shared';
+import { raise, escapeString } from './shared';
 
 // The npm `source-map` package (v0.5.7, synchronous API), used directly
 // instead of going through the Pyret runtime's source-map-lib wrapper.
@@ -61,40 +61,6 @@ export const nodeEnd: NodeEnd = new NodeEnd();
 // A printer receives plain strings and (for the source-map printer)
 // node-start/node-end flags.
 export type UglyPrinter = (s: string | SourceMapFlags) => void;
-
-// ---------- Pyret torepr on strings ----------
-// Mirrors runtime.js's escapeString/replaceUnprintableStringChars exactly,
-// which is what `torepr(self.s)` produces for a Pyret string.
-
-function replaceUnprintableStringChars(s: string): string {
-  const ret: string[] = [];
-  for (let i = 0; i < s.length; i++) {
-    const val = s.charCodeAt(i);
-    switch (val) {
-      case 9: ret.push('\\t'); break;
-      case 10: ret.push('\\n'); break;
-      case 13: ret.push('\\r'); break;
-      case 34: ret.push('\\"'); break;
-      case 92: ret.push('\\\\'); break;
-      default:
-        if (val >= 32 && val <= 126) {
-          ret.push(s.charAt(i));
-        } else {
-          let numStr = val.toString(16).toUpperCase();
-          while (numStr.length < 4) {
-            numStr = '0' + numStr;
-          }
-          ret.push('\\u' + numStr);
-        }
-        break;
-    }
-  }
-  return ret.join('');
-}
-
-export function torepr(s: string): string {
-  return '"' + replaceUnprintableStringChars(s) + '"';
-}
 
 // ---------- source-map machinery ----------
 // Reimplements src/js/trove/source-map-lib.js's new-map/start-node/end-node/
@@ -1095,9 +1061,9 @@ export class JStr extends JExprBase {
   visit(visitor: any): any { return visitDispatch(visitor, 'jStr', this); }
   label(): string { return 'j-str'; }
   printUglySource(printer: UglyPrinter): void {
-    printer(torepr(this.s));
+    printer(escapeString(this.s));
   }
-  tosource(): PP.PPrintDoc { return PP.str(torepr(this.s)); }
+  tosource(): PP.PPrintDoc { return PP.str(escapeString(this.s)); }
 }
 
 export class JNum extends JExprBase {
@@ -1254,7 +1220,7 @@ export class JField extends JFieldBase {
   visit(visitor: any): any { return visitDispatch(visitor, 'jField', this); }
   label(): string { return 'j-field'; }
   printUglySource(printer: UglyPrinter): void {
-    printer(torepr(this.name));
+    printer(escapeString(this.name));
     printer(':');
     this.value.printUglySource(printer);
   }

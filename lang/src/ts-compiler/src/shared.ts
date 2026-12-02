@@ -162,6 +162,33 @@ export function joinStr(xs: string[], sep: string): string {
   return xs.join(sep);
 }
 
+// Pyret torepr of a string, as runtime.js writes it; parity's escapes.arr compares the two.
+function escapeCode(code: number): string | undefined {
+  switch (code) {
+    case 9: return '\\t';
+    case 10: return '\\n';
+    case 13: return '\\r';
+    case 34: return '\\"';
+    case 92: return '\\\\';
+    default:
+      return code >= 32 && code <= 126 ? undefined
+        : '\\u' + code.toString(16).toUpperCase().padStart(4, '0');
+  }
+}
+
+export function escapeString(s: string): string {
+  let out = '"';
+  let start = 0;
+  for (let i = 0; i < s.length; i++) {
+    const escaped = escapeCode(s.charCodeAt(i));
+    if (escaped !== undefined) {
+      out += s.slice(start, i) + escaped;
+      start = i + 1;
+    }
+  }
+  return out + s.slice(start) + '"';
+}
+
 // Canonical best-effort structural repr for values embedded in *internal*
 // compiler error messages (InternalCompilerError / raise). Pyret used `torepr`
 // at these sites; the exact text is not parity-compared (internal strings are
