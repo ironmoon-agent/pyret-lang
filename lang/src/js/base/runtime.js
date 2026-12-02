@@ -1488,31 +1488,28 @@ function (Namespace, jsnumslib, codePoint, util, exnStackParser, loader, seedran
 
     // Stolen from https://github.com/dyoo/whalesong/blob/master\
     // /whalesong/js-assembler/runtime-src/baselib-strings.js
+    var escapeCode = function (code) {
+      switch (code) {
+      case 9: return '\\t';
+      case 10: return '\\n';
+      case 13: return '\\r';
+      case 34: return '\\"';
+      case 92: return '\\\\';
+      default:
+        return code >= 32 && code <= 126 ? undefined
+          : '\\u' + code.toString(16).toUpperCase().padStart(4, '0');
+      }
+    };
     var replaceUnprintableStringChars = function (s) {
-      var ret = [], i;
-      for (i = 0; i < s.length; i++) {
-        var val = s.charCodeAt(i);
-        switch(val) {
-        case 9: ret.push('\\t'); break;
-        case 10: ret.push('\\n'); break;
-        case 13: ret.push('\\r'); break;
-        case 34: ret.push('\\"'); break;
-        case 92: ret.push('\\\\'); break;
-        default:
-          if (val >= 32 && val <= 126) {
-            ret.push( s.charAt(i) );
-          }
-          else {
-            var numStr = val.toString(16).toUpperCase();
-            while (numStr.length < 4) {
-              numStr = '0' + numStr;
-            }
-            ret.push('\\u' + numStr);
-          }
-          break;
+      var out = '', start = 0;
+      for (var i = 0; i < s.length; i++) {
+        var escaped = escapeCode(s.charCodeAt(i));
+        if (escaped !== undefined) {
+          out += s.slice(start, i) + escaped;
+          start = i + 1;
         }
       }
-      return ret.join('');
+      return start === 0 ? s : out + s.slice(start);
     };
 
     var escapeString = function (s) {
