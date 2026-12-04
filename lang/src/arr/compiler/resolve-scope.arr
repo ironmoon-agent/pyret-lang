@@ -11,6 +11,7 @@ import file("compile-structs.arr") as C
 import file("ast-util.arr") as U
 import file("gensym.arr") as G
 import file("type-structs.arr") as T
+import file("name-index.arr") as NI
 
 type ValueBind = C.ValueBind
 type TypeBind = C.TypeBind
@@ -74,6 +75,7 @@ data BindingGroup:
 end
 
 var errors = empty # THE MUTABLE LIST OF ERRORS
+var contract-names = [SD.string-dict:] # each woven contract's name loc, by its binder's loc key
 
 fun weave-contracts(contracts, rev-binds) block:
   # When weaving contracts, ensure that the contract location is before the definition
@@ -137,6 +139,9 @@ fun weave-contracts(contracts, rev-binds) block:
           | none => link(fun-to-lam(bind), acc)
           | some(c) =>
             contracts-sd.remove-now(id-name)
+            when A.is-s-name(id) and A.is-s-name(c.name):
+              contract-names := contract-names.set(id.l.key(), c.name.l)
+            end
             if A.is-a-blank(ann) block:
               if not(c.l.before(bind.value.l)) block:
                 errors := link(C.contract-bad-loc(c.l, id-name, bind.value.l), errors)
@@ -615,10 +620,11 @@ fun desugar-scope(prog :: A.Program, env :: C.CompileEnvironment) -> C.ScopeReso
       end
       
       errors := empty
+      contract-names := [SD.string-dict:]
 
       recombined = A.s-block(with-provides.l, #| remaining + |# with-provides.stmts)
       visited = recombined.visit(desugar-scope-visitor)
-      C.resolved-scope(A.s-program(l, _use-raw, _provide-raw, provide-types-raw, provides, imports-raw, visited), errors)
+      C.resolved-scope(A.s-program(l, _use-raw, _provide-raw, provide-types-raw, provides, imports-raw, visited), errors, contract-names)
   end
 
 end
@@ -664,7 +670,8 @@ fun path-uri(pre-path, path, compile-env, mod-env):
   maybe-uri-for-path(pre-path + path.take(path.length() - 1), compile-env, mod-env)
 end
 
-fun resolve-names(p :: A.Program, thismodule-uri :: String, initial-env :: C.CompileEnvironment):
+fun resolve-names(p :: A.Program, thismodule-uri :: String, initial-env :: C.CompileEnvironment,
+    shadow contract-names :: SD.StringDict<A.Loc>):
   doc: ```
        Turn all s-names into s-atom or s-global
        Requires:
@@ -675,6 +682,25 @@ fun resolve-names(p :: A.Program, thismodule-uri :: String, initial-env :: C.Com
         -  Contains no s-name in names
        ```
   var name-errors = [list: ]
+  var name-sites = [list: ]
+  fun add-site(site :: NI.NameSite): name-sites := link(site, name-sites) end
+  fun used-at(l :: A.Loc, atom :: A.Name) -> A.Name block:
+    add-site(NI.use-site(l, atom))
+    atom
+  end
+  fun resolve-desugared-check(visitor, _check) block:
+    doc: ```
+         Resolves a where block that desugar-check already made into one of
+         the module's checks, which reports its errors and holds its names, so
+         this copy's errors and name sites are dropped.
+         ```
+    saved-errors = name-errors
+    saved-sites = name-sites
+    resolved = visitor.option(_check)
+    name-errors := saved-errors
+    name-sites := saved-sites
+    resolved
+  end
 
   # Maps from keys to ModuleBinds
   module-bindings = SD.make-mutable-string-dict()
@@ -724,6 +750,11 @@ fun resolve-names(p :: A.Program, thismodule-uri :: String, initial-env :: C.Com
         #   end
         # end
         atom = names.make-atom(s)
+        add-site(NI.binding-site(l, atom))
+        cases(Option) contract-names.get(l.key()):
+          | none => nothing
+          | some(contract) => add-site(NI.binding-site(contract, atom))
+        end
         binding = make-binding(atom)
         bindings.set-now(atom.key(), binding)
         { atom: atom, env: env.set(s, binding) }
@@ -834,11 +865,12 @@ fun resolve-names(p :: A.Program, thismodule-uri :: String, initial-env :: C.Com
   fun handle-id(env, l, id):
     cases(A.Name) id:
       | s-name(l2, s) =>
-        if env.has-key(s):
-          env.get-value(s).atom
-        else:
-          names.s-global(s)
-        end
+        used-at(l2,
+          if env.has-key(s):
+            env.get-value(s).atom
+          else:
+            names.s-global(s)
+          end)
       | s-atom(_, _) => id
       | s-underscore(_) => id
       | else => raise("Wasn't expecting a non-s-name in resolve-names id: " + torepr(id))
@@ -846,16 +878,16 @@ fun resolve-names(p :: A.Program, thismodule-uri :: String, initial-env :: C.Com
   end
   fun handle-ann(l, type-env, id):
     cases(A.Name) id:
-      | s-name(_, s) =>
+      | s-name(l2, s) =>
         if type-env.has-key(s):
           vb = type-env.get-value(s)
-          name = vb.atom
+          name = used-at(l2, vb.atom)
           cases(C.TypeBinder) vb.binder block:
             | tb-type-let => A.a-name(l, name)
             | tb-type-var => A.a-type-var(l, name)
           end
         else:
-          A.a-name(l, names.s-type-global(s))
+          A.a-name(l, used-at(l2, names.s-type-global(s)))
         end
       | else => A.a-name(l, id)
     end
@@ -1293,6 +1325,7 @@ fun resolve-names(p :: A.Program, thismodule-uri :: String, initial-env :: C.Com
                 b = which-env.get(path.first.toname())
                 cases(Option) b block:
                   | some(shadow b) =>
+                    add-site(NI.use-site(path.first.l, b.atom))
                     if b.origin.new-definition:
                       { none; b.atom }
                     else:
@@ -1587,7 +1620,7 @@ fun resolve-names(p :: A.Program, thismodule-uri :: String, initial-env :: C.Com
       with-params = self.{type-env: env}
       result = A.s-data-expr(l, name, namet, atoms.reverse(),
         mixins.map(_.visit(with-params)), variants.map(_.visit(with-params)),
-        shared-members.map(_.visit(with-params)), _check-loc, with-params.option(_check))
+        shared-members.map(_.visit(with-params)), _check-loc, resolve-desugared-check(with-params, _check))
       datatypes.set-now(name, result)
       result
     end,
@@ -1612,11 +1645,7 @@ fun resolve-names(p :: A.Program, thismodule-uri :: String, initial-env :: C.Com
       end
       with-params-and-args = with-params.{env: env}
       new-body = body.visit(with-params-and-args)
-      saved-name-errors = name-errors
-      new-check = with-params.option(_check) # Maybe should be self?  Are any type params visible here?
-      # Restore the errors to what they were. (_check has already been desugared,
-      # so the programmer will see those errors, not the ones from here.)
-      name-errors := saved-name-errors
+      new-check = resolve-desugared-check(with-params, _check) # Maybe should be self?  Are any type params visible here?
       A.s-lam(l, name, ty-atoms.reverse(), new-args, ann.visit(with-params), doc, new-body, _check-loc, new-check, blocky)
     end,
     method s-method(self, l, name, params, args, ann, doc, body, _check-loc, _check, blocky):
@@ -1669,7 +1698,7 @@ fun resolve-names(p :: A.Program, thismodule-uri :: String, initial-env :: C.Com
         | s-name(l2, s) =>
           if self.env.has-key(s):
             bind = self.env.get-value(s)
-            A.s-assign(l, bind.atom, expr.visit(self))
+            A.s-assign(l, used-at(l2, bind.atom), expr.visit(self))
             # This used to examine bind in more detail, and raise an error if it wasn't a var-bind
             # but that's better suited for a later pass
           else:
@@ -1717,9 +1746,9 @@ fun resolve-names(p :: A.Program, thismodule-uri :: String, initial-env :: C.Com
     # let-, and var-bound names, this case disambiguates based on known binding
     # information
     method s-id(self, l, id):
-      cases(A.Name) id:
+      cases(A.Name) id block:
         | s-name(l2, s) =>
-          cases(Option) self.env.get(s) block:
+          resolved = cases(Option) self.env.get(s) block:
             | none =>
               when self.type-env.has-key(s) block:
                 name-errors := link(C.type-id-used-as-value(id, self.type-env.get-value(s).origin), name-errors)
@@ -1732,6 +1761,8 @@ fun resolve-names(p :: A.Program, thismodule-uri :: String, initial-env :: C.Com
                 | vb-var => A.s-id-var(l2, vb.atom)
               end
           end
+          add-site(NI.use-site(l2, resolved.id))
+          resolved
         | s-atom(_, _) => A.s-id(l, id)
         | s-underscore(_) => A.s-id(l, id)
         | else => raise("Wasn't expecting a non-s-name in resolve-names id: " + torepr(id))
@@ -1802,7 +1833,8 @@ fun resolve-names(p :: A.Program, thismodule-uri :: String, initial-env :: C.Com
       A.s-table-order(l, table.visit(self), ordering)
     end,
   }
-  C.resolved-names(p.visit(names-visitor), name-errors, C.computed-env(module-bindings, bindings, type-bindings, datatypes, final-visitor.module-env, final-visitor.env, final-visitor.type-env))
+  resolved-ast = p.visit(names-visitor)
+  C.resolved-names(resolved-ast, name-errors, C.computed-env(module-bindings, bindings, type-bindings, datatypes, final-visitor.module-env, final-visitor.env, final-visitor.type-env), NI.make-name-index(name-sites))
 end
 
 
@@ -1890,7 +1922,7 @@ fun check-unbound-ids-bad-assignments(ast :: A.Program, resolved :: C.NameResolu
 where:
   p = PP.surface-parse(_, "test")
   px = p("x")
-  resolved = C.resolved-names(px, empty, C.computed-env([SD.mutable-string-dict:], [SD.mutable-string-dict:], [SD.mutable-string-dict:], [SD.mutable-string-dict:], [SD.string-dict:], [SD.string-dict:], [SD.string-dict:]))
+  resolved = C.resolved-names(px, empty, C.computed-env([SD.mutable-string-dict:], [SD.mutable-string-dict:], [SD.mutable-string-dict:], [SD.mutable-string-dict:], [SD.string-dict:], [SD.string-dict:], [SD.string-dict:]), NI.empty-index)
   unbound1 = check-unbound-ids-bad-assignments(px, resolved, C.no-builtins)
   unbound1.length() is 1
 end
